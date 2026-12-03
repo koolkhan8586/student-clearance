@@ -61,6 +61,23 @@ export function DataDirectoryTab({ app }: DataDirectoryTabProps) {
 
   if (!user) return null;
 
+  // The Payments report table has 5 wide columns, so it always wants
+  // landscape — regardless of whatever portrait/landscape the Clearance tab's
+  // own toggle last left the shared #dynamic-print-orientation style tag in.
+  // Override it just for this print, then put it back once the print dialog
+  // closes so Clearance's own setting isn't permanently changed.
+  const printPaymentsLandscape = () => {
+    const styleTag = document.getElementById('dynamic-print-orientation');
+    const previous = styleTag ? styleTag.innerHTML : '';
+    if (styleTag) styleTag.innerHTML = '@media print { @page { size: A4 landscape; } }';
+    const restore = () => {
+      if (styleTag) styleTag.innerHTML = previous;
+      window.removeEventListener('afterprint', restore);
+    };
+    window.addEventListener('afterprint', restore);
+    window.print();
+  };
+
   const renderRowCells = (item: TableRow) => {
     switch (activeTab) {
       case 'students':
@@ -277,7 +294,7 @@ export function DataDirectoryTab({ app }: DataDirectoryTabProps) {
             </button>
             {activeTab === 'payments' && (
               <button
-                onClick={() => window.print()}
+                onClick={printPaymentsLandscape}
                 className="bg-white border border-gray-300 text-gray-700 px-3 py-2 rounded-lg text-sm font-medium hover:bg-gray-50 flex items-center gap-2"
               >
                 <Printer className="h-4 w-4" /> Print
