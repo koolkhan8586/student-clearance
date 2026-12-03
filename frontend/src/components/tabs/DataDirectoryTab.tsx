@@ -3,6 +3,7 @@ import {
   Download,
   FileSpreadsheet,
   Plus,
+  Printer,
   Search,
   Trash2,
   Upload,
@@ -274,8 +275,45 @@ export function DataDirectoryTab({ app }: DataDirectoryTabProps) {
             >
               <Upload className="h-4 w-4" /> Export
             </button>
+            {activeTab === 'payments' && (
+              <button
+                onClick={() => window.print()}
+                className="bg-white border border-gray-300 text-gray-700 px-3 py-2 rounded-lg text-sm font-medium hover:bg-gray-50 flex items-center gap-2"
+              >
+                <Printer className="h-4 w-4" /> Print
+              </button>
+            )}
           </div>
         </div>
+
+        {activeTab === 'payments' && (
+          <div id="printableArea" className="hidden">
+            <h2 className="text-base font-bold mb-2">Payments Report</h2>
+            {tabSearch && <p className="mb-2">Filter: {tabSearch}</p>}
+            <table>
+              <thead>
+                <tr>
+                  <th className="text-left p-1 border">Reg No</th>
+                  <th className="text-left p-1 border">Name</th>
+                  <th className="text-left p-1 border">Semester</th>
+                  <th className="text-right p-1 border">Amount</th>
+                  <th className="text-left p-1 border">Date</th>
+                </tr>
+              </thead>
+              <tbody>
+                {tableRows.map((item, i) => (
+                  <tr key={i}>
+                    <td className="p-1 border">{String(item.reg_no ?? '')}</td>
+                    <td className="p-1 border">{String(item.name ?? '')}</td>
+                    <td className="p-1 border">{String(item.semester ?? '')}</td>
+                    <td className="text-right p-1 border">{num(item.amount)}</td>
+                    <td className="p-1 border">{String(item.date ?? '')}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
 
         {(activeTab === 'enrollments' ||
           activeTab === 'payments' ||
