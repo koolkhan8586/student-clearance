@@ -286,35 +286,6 @@ export function DataDirectoryTab({ app }: DataDirectoryTabProps) {
           </div>
         </div>
 
-        {activeTab === 'payments' && (
-          <div id="printableArea" className="hidden">
-            <h2 className="text-base font-bold mb-2">Payments Report</h2>
-            {tabSearch && <p className="mb-2">Filter: {tabSearch}</p>}
-            <table>
-              <thead>
-                <tr>
-                  <th className="text-left p-1 border">Reg No</th>
-                  <th className="text-left p-1 border">Name</th>
-                  <th className="text-left p-1 border">Semester</th>
-                  <th className="text-right p-1 border">Amount</th>
-                  <th className="text-left p-1 border">Date</th>
-                </tr>
-              </thead>
-              <tbody>
-                {tableRows.map((item, i) => (
-                  <tr key={i}>
-                    <td className="p-1 border">{String(item.reg_no ?? '')}</td>
-                    <td className="p-1 border">{String(item.name ?? '')}</td>
-                    <td className="p-1 border">{String(item.semester ?? '')}</td>
-                    <td className="text-right p-1 border">{num(item.amount)}</td>
-                    <td className="p-1 border">{String(item.date ?? '')}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-
         {(activeTab === 'enrollments' ||
           activeTab === 'payments' ||
           activeTab === 'others' ||
@@ -335,6 +306,35 @@ export function DataDirectoryTab({ app }: DataDirectoryTabProps) {
           </div>
         )}
       </div>
+
+      {activeTab === 'payments' && (
+        <div id="printableArea" className="hidden">
+          <h2 className="text-base font-bold mb-2">Payments Report</h2>
+          {tabSearch && <p className="mb-2">Filter: {tabSearch}</p>}
+          <table>
+            <thead>
+              <tr>
+                <th className="text-left p-1 border">Reg No</th>
+                <th className="text-left p-1 border">Name</th>
+                <th className="text-left p-1 border">Semester</th>
+                <th className="text-right p-1 border">Amount</th>
+                <th className="text-left p-1 border">Date</th>
+              </tr>
+            </thead>
+            <tbody>
+              {tableRows.map((item, i) => (
+                <tr key={i}>
+                  <td className="p-1 border">{String(item.reg_no ?? '')}</td>
+                  <td className="p-1 border">{String(item.name ?? '')}</td>
+                  <td className="p-1 border">{String(item.semester ?? '')}</td>
+                  <td className="text-right p-1 border">{num(item.amount)}</td>
+                  <td className="p-1 border">{String(item.date ?? '')}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       {activeTab === 'payments' && (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6 no-print">
