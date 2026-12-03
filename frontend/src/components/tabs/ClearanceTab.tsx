@@ -226,7 +226,7 @@ export function ClearanceTab({ app }: ClearanceTabProps) {
                           )}
                           {row.isPaymentOnly && (
                             <span className="ml-1 text-[10px] bg-blue-100 text-blue-700 px-1 py-0.5 rounded font-bold align-middle">
-                              Payment (No Enrollment)
+                              No Enrollment
                             </span>
                           )}
                         </td>

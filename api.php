@@ -852,20 +852,36 @@ function computeClearanceReport($pdo, $regNo, $filterSession = '') {
     foreach ($rows as $r) {
         if (!empty($r['isGapFee'])) $gapTerms[] = normStr($r['semester']);
     }
+
+    // A term with no enrollment can still have real charges or payments
+    // against it — an Other Charges entry that isn't named as a Gap Fee (that
+    // already got its own row above), or a payment with nothing to match it
+    // to. Both need to show up here, combined into one row per term, or a
+    // charge entered for a withdrawn/skipped semester would silently vanish
+    // from the report instead of appearing as a balance.
     $uncovered = [];
+    foreach ($others as $o) {
+        if (!regNoStrictMatch($o['reg_no'] ?? '', $searchCanonical)) continue;
+        if (strpos(normStr($o['fee_name']), 'gap') !== false) continue;
+        $oSem = normStr($o['semester']);
+        if ($filterSession && strpos($oSem, normStr($filterSession)) === false) continue;
+        if (matchesTermSet($oSem, $enrolledSet) || matchesTermSet($oSem, $gapTerms)) continue;
+        if (!isset($uncovered[$oSem])) $uncovered[$oSem] = ['semester' => $o['semester'], 'other' => 0, 'paid' => 0];
+        $uncovered[$oSem]['other'] += (float) ($o['amount'] ?? 0);
+    }
     foreach ($studentPayments as $p) {
         $pSem = normStr($p['semester']);
         if ($filterSession && strpos($pSem, normStr($filterSession)) === false) continue;
         if (matchesTermSet($pSem, $enrolledSet) || matchesTermSet($pSem, $gapTerms)) continue;
-        if (!isset($uncovered[$pSem])) $uncovered[$pSem] = ['semester' => $p['semester'], 'total' => 0];
-        $uncovered[$pSem]['total'] += (float) ($p['amount'] ?? 0);
+        if (!isset($uncovered[$pSem])) $uncovered[$pSem] = ['semester' => $p['semester'], 'other' => 0, 'paid' => 0];
+        $uncovered[$pSem]['paid'] += (float) ($p['amount'] ?? 0);
     }
     foreach ($uncovered as $u) {
         $rows[] = [
             'semester' => $u['semester'], 'cr' => 0, 'courses' => 0,
-            'tuition' => 0, 'exam' => 0, 'reg' => 0, 'other' => 0, 'total' => 0,
-            'discPct' => 0, 'discAmt' => 0, 'netFee' => 0, 'totalPaid' => $u['total'],
-            'balance' => -$u['total'], 'isPaymentOnly' => true,
+            'tuition' => 0, 'exam' => 0, 'reg' => 0, 'other' => $u['other'], 'total' => $u['other'],
+            'discPct' => 0, 'discAmt' => 0, 'netFee' => $u['other'], 'totalPaid' => $u['paid'],
+            'balance' => $u['other'] - $u['paid'], 'isPaymentOnly' => true,
         ];
     }
 
