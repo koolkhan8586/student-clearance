@@ -10,6 +10,7 @@ export interface User {
 export interface Meta {
   fees: FeeStructure[];
   banks: Bank[];
+  particulars: Particular[];
   sessions: string[];
   counts: Record<string, number>;
   users: UserRecord[];
@@ -37,6 +38,12 @@ export interface Bank {
   account_no?: string;
   branch?: string;
   branch_code?: string;
+}
+
+export interface Particular {
+  id?: number;
+  name: string;
+  prefix?: string;
 }
 
 export interface UserRecord {

@@ -428,6 +428,11 @@ try {
         date DATE,
         due_date DATE
     )");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS voucher_particulars (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        name VARCHAR(150) UNIQUE,
+        prefix VARCHAR(50) DEFAULT NULL
+    )");
     $pdo->exec("CREATE TABLE IF NOT EXISTS settings (
         id INT PRIMARY KEY DEFAULT 1,
         waha_url VARCHAR(255), waha_session VARCHAR(100), waha_api_key VARCHAR(255),
@@ -1273,6 +1278,7 @@ if ($method === 'GET') {
             'status' => 'success',
             'fees' => $pdo->query("SELECT * FROM fee_structure ORDER BY id DESC")->fetchAll(),
             'banks' => $pdo->query("SELECT * FROM banks ORDER BY id DESC")->fetchAll(),
+            'particulars' => $pdo->query("SELECT * FROM voucher_particulars ORDER BY name ASC")->fetchAll(),
             'sessions' => array_values($sessions),
             'users' => $users,
             'counts' => $counts,
@@ -1964,6 +1970,25 @@ if ($method === 'POST' && isset($input['action'])) {
             case 'delete_voucher':
             case 'delete_vouchers':
                 $stmt = $pdo->prepare("DELETE FROM vouchers WHERE id = ?");
+                $stmt->execute([$id]);
+                break;
+
+            // --- VOUCHER PARTICULARS (settings list: name + auto-number prefix) ---
+            case 'save_particular':
+                requireAdmin();
+                $dbId = (is_numeric($id) && $id > 0) ? $id : null;
+                $name = trim($data['name'] ?? '');
+                if ($name === '') throw new Exception("Name is required");
+                $prefix = trim($data['prefix'] ?? '');
+                $stmt = $pdo->prepare("INSERT INTO voucher_particulars (id, name, prefix) VALUES (?, ?, ?)
+                    ON DUPLICATE KEY UPDATE name=?, prefix=?");
+                $stmt->execute([$dbId, $name, $prefix, $name, $prefix]);
+                break;
+
+            case 'delete_particular':
+            case 'delete_particulars':
+                requireAdmin();
+                $stmt = $pdo->prepare("DELETE FROM voucher_particulars WHERE id = ?");
                 $stmt->execute([$id]);
                 break;
 

@@ -11,7 +11,7 @@ import {
   XSquare,
 } from '../icons';
 import { ITEMS_PER_PAGE, TABS } from '../../utils/constants';
-import { isLoanBank, rowIdKey } from '../../utils/format';
+import { amountInWords, isLoanBank, rowIdKey } from '../../utils/format';
 import type { FeeAppState } from '../../hooks/useFeeApp';
 import type { TableRow } from '../../types';
 
@@ -62,13 +62,15 @@ export function DataDirectoryTab({ app }: DataDirectoryTabProps) {
 
   const [printVoucherItem, setPrintVoucherItem] = useState<TableRow | null>(null);
 
-  // The 3-copy challan is 3 columns wide, so it always wants landscape —
-  // same override/restore approach as printPaymentsLandscape below.
+  // The 3-copy challan is 3 columns wide and short, so it wants a landscape
+  // page cut down to about half the height of a full A4 sheet — otherwise
+  // the bottom half of the printed page is just blank — same override/
+  // restore approach as printPaymentsLandscape below.
   useEffect(() => {
     if (!printVoucherItem) return;
     const styleTag = document.getElementById('dynamic-print-orientation');
     const previousOrientation = styleTag ? styleTag.innerHTML : '';
-    if (styleTag) styleTag.innerHTML = '@media print { @page { size: A4 landscape; } }';
+    if (styleTag) styleTag.innerHTML = '@media print { @page { size: 297mm 125mm; margin: 6mm; } }';
     const restore = () => {
       if (styleTag) styleTag.innerHTML = previousOrientation;
       setPrintVoucherItem(null);
@@ -493,6 +495,11 @@ export function DataDirectoryTab({ app }: DataDirectoryTabProps) {
                     <tr>
                       <td className="border border-black p-1 font-bold">Total</td>
                       <td className="border border-black p-1 text-right font-bold">{num(printVoucherItem.amount)}</td>
+                    </tr>
+                    <tr>
+                      <td colSpan={2} className="border border-black p-1 text-[10px] italic">
+                        In Words: {amountInWords(printVoucherItem.amount)}
+                      </td>
                     </tr>
                   </tbody>
                 </table>
