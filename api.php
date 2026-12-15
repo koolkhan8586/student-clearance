@@ -412,6 +412,22 @@ try {
     $pdo->exec("CREATE TABLE IF NOT EXISTS other_charges (id INT AUTO_INCREMENT PRIMARY KEY, reg_no VARCHAR(50), name VARCHAR(100), semester VARCHAR(50), fee_name VARCHAR(100), amount DECIMAL(10,2))");
     $pdo->exec("CREATE TABLE IF NOT EXISTS users (id INT AUTO_INCREMENT PRIMARY KEY, username VARCHAR(50) UNIQUE, password VARCHAR(255), role VARCHAR(20), permissions TEXT)");
     $pdo->exec("CREATE TABLE IF NOT EXISTS banks (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(100) UNIQUE, account_no VARCHAR(100))");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS vouchers (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        challan_no VARCHAR(100),
+        reg_no VARCHAR(50),
+        name VARCHAR(100),
+        program VARCHAR(100),
+        sem VARCHAR(50),
+        particulars VARCHAR(255),
+        amount DECIMAL(10,2) DEFAULT 0,
+        bank VARCHAR(100),
+        bank_account_no VARCHAR(100),
+        bank_branch VARCHAR(150),
+        bank_branch_code VARCHAR(50),
+        date DATE,
+        due_date DATE
+    )");
     $pdo->exec("CREATE TABLE IF NOT EXISTS settings (
         id INT PRIMARY KEY DEFAULT 1,
         waha_url VARCHAR(255), waha_session VARCHAR(100), waha_api_key VARCHAR(255),
@@ -475,6 +491,8 @@ try {
         ['discounts', 'attachment_name', 'VARCHAR(255) DEFAULT NULL'],
         ['discounts', 'attachment_type', 'VARCHAR(100) DEFAULT NULL'],
         ['discounts', 'attachment_data', 'LONGTEXT DEFAULT NULL'],
+        ['banks', 'branch', 'VARCHAR(150) DEFAULT NULL'],
+        ['banks', 'branch_code', 'VARCHAR(50) DEFAULT NULL'],
     ];
 
     try {
@@ -1040,6 +1058,7 @@ function tableConfig($tab) {
         'discounts'   => ['table' => 'discounts', 'searchCols' => ['reg_no', 'name', 'term'], 'orderCol' => 'id'],
         'others'      => ['table' => 'other_charges', 'searchCols' => ['reg_no', 'name', 'semester', 'fee_name'], 'orderCol' => 'id'],
         'banks'       => ['table' => 'banks', 'searchCols' => ['name', 'account_no'], 'orderCol' => 'id'],
+        'vouchers'    => ['table' => 'vouchers', 'searchCols' => ['challan_no', 'reg_no', 'name', 'particulars'], 'orderCol' => 'id'],
         'users'       => ['table' => 'users', 'searchCols' => ['username', 'role'], 'orderCol' => 'id'],
     ];
     return $map[$tab] ?? null;
@@ -1077,7 +1096,7 @@ function fetchTablePage($pdo, $tab, $page, $limit, $search, $sortKey, $sortDir, 
     $countStmt->execute($params);
     $total = (int) $countStmt->fetchColumn();
 
-    $allowedSort = array_merge($cfg['searchCols'], ['id', 'amount', 'date', 'cr', 'courses', 'discount', 'per_cr_fee', 'per_course_fee']);
+    $allowedSort = array_merge($cfg['searchCols'], ['id', 'amount', 'date', 'due_date', 'cr', 'courses', 'discount', 'per_cr_fee', 'per_course_fee']);
     $orderCol = in_array($sortKey, $allowedSort, true) ? $sortKey : $cfg['orderCol'];
     $orderDir = strtolower($sortDir) === 'asc' ? 'ASC' : 'DESC';
     $offset = max(0, ($page - 1) * $limit);
@@ -1233,6 +1252,7 @@ if ($method === 'GET') {
                 'discounts'   => (int) $pdo->query("SELECT COUNT(*) FROM discounts")->fetchColumn(),
                 'others'      => (int) $pdo->query("SELECT COUNT(*) FROM other_charges")->fetchColumn(),
                 'banks'       => (int) $pdo->query("SELECT COUNT(*) FROM banks")->fetchColumn(),
+                'vouchers'    => (int) $pdo->query("SELECT COUNT(*) FROM vouchers")->fetchColumn(),
             ];
         $schemaWarnings = [];
         if (($_SESSION['user']['role'] ?? '') === 'admin') {
@@ -1455,6 +1475,29 @@ if ($method === 'POST' && isset($input['action'])) {
         exit;
     }
 
+    if ($action === 'get_next_voucher_number') {
+        try {
+            $prefix = trim($data['prefix'] ?? '');
+            if ($prefix === '') throw new Exception("Prefix is required");
+            $stmt = $pdo->prepare("SELECT challan_no FROM vouchers WHERE challan_no LIKE ?");
+            $stmt->execute([$prefix . '-%']);
+            $max = 0;
+            $digits = 3;
+            foreach ($stmt->fetchAll() as $row) {
+                $rest = substr($row['challan_no'], strlen($prefix) + 1);
+                if ($rest !== '' && ctype_digit($rest)) {
+                    $max = max($max, (int) $rest);
+                    $digits = max($digits, strlen($rest));
+                }
+            }
+            $challanNo = $prefix . '-' . str_pad((string) ($max + 1), $digits, '0', STR_PAD_LEFT);
+            echo json_encode(['status' => 'success', 'challanNo' => $challanNo]);
+        } catch (Exception $e) {
+            echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
+        }
+        exit;
+    }
+
     if ($action === 'get_discount_attachment') {
         try {
             $discountId = (int) ($data['id'] ?? 0);
@@ -1527,6 +1570,7 @@ if ($method === 'POST' && isset($input['action'])) {
                 'others'      => $pdo->query("SELECT * FROM other_charges ORDER BY id DESC")->fetchAll(),
                 'users'       => $pdo->query("SELECT * FROM users ORDER BY id DESC")->fetchAll(),
                 'banks'       => $pdo->query("SELECT * FROM banks ORDER BY id DESC")->fetchAll(),
+                'vouchers'    => $pdo->query("SELECT * FROM vouchers ORDER BY id DESC")->fetchAll(),
             ];
             foreach ($exportData['users'] as &$u) {
                 $u['permissions'] = json_decode($u['permissions'] ?? '[]');
@@ -1856,9 +1900,36 @@ if ($method === 'POST' && isset($input['action'])) {
             // --- BANKS ---
             case 'save_bank':
                 $dbId = (is_numeric($id) && $id > 0) ? $id : null;
-                $stmt = $pdo->prepare("INSERT INTO banks (id, name, account_no) VALUES (?, ?, ?)
-                                       ON DUPLICATE KEY UPDATE name=?, account_no=?");
-                $stmt->execute([$dbId, $data['name'], $data['account_no'], $data['name'], $data['account_no']]);
+
+                $columns = ['id', 'name', 'account_no'];
+                $values = [$dbId, $data['name'], $data['account_no']];
+                $updateCols = ['name=?', 'account_no=?'];
+                $updateValues = [$data['name'], $data['account_no']];
+
+                // branch/branch_code come from an ensureColumn() auto-migration that can
+                // silently fail — only reference them once columnExists() confirms they're
+                // actually there, or this save would hard-fail with "Unknown column"
+                // instead of just skipping the field until it exists.
+                if (columnExists($pdo, 'banks', 'branch')) {
+                    $branch = $data['branch'] ?? '';
+                    $columns[] = 'branch';
+                    $values[] = $branch;
+                    $updateCols[] = 'branch=?';
+                    $updateValues[] = $branch;
+                }
+                if (columnExists($pdo, 'banks', 'branch_code')) {
+                    $branchCode = $data['branch_code'] ?? '';
+                    $columns[] = 'branch_code';
+                    $values[] = $branchCode;
+                    $updateCols[] = 'branch_code=?';
+                    $updateValues[] = $branchCode;
+                }
+
+                $colList = '`' . implode('`, `', $columns) . '`';
+                $placeholders = implode(', ', array_fill(0, count($columns), '?'));
+                $stmt = $pdo->prepare("INSERT INTO banks ($colList) VALUES ($placeholders)
+                                       ON DUPLICATE KEY UPDATE " . implode(', ', $updateCols));
+                $stmt->execute(array_merge($values, $updateValues));
                 break;
 
             case 'delete_bank':
@@ -1866,6 +1937,35 @@ if ($method === 'POST' && isset($input['action'])) {
                  $stmt = $pdo->prepare("DELETE FROM banks WHERE id = ?");
                  $stmt->execute([$id]);
                  break;
+
+            // --- VOUCHERS ---
+            case 'save_voucher':
+                $dbId = (is_numeric($id) && $id > 0) ? $id : null;
+                $challanNo = trim($data['challan_no'] ?? '');
+                if ($challanNo === '') throw new Exception("Challan No is required");
+                $reg_no = strtoupper($data['reg_no'] ?? '');
+                $amount = empty($data['amount']) ? 0 : $data['amount'];
+                $voucherDate = formatDateForDB($data['date'] ?? '');
+                $dueDate = formatDateForDB($data['due_date'] ?? '');
+
+                $stmt = $pdo->prepare("INSERT INTO vouchers
+                    (id, challan_no, reg_no, name, program, sem, particulars, amount, bank, bank_account_no, bank_branch, bank_branch_code, date, due_date)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON DUPLICATE KEY UPDATE
+                    challan_no=?, reg_no=?, name=?, program=?, sem=?, particulars=?, amount=?, bank=?, bank_account_no=?, bank_branch=?, bank_branch_code=?, date=?, due_date=?");
+                $vals = [
+                    $challanNo, $reg_no, $data['name'] ?? '', $data['program'] ?? '', $data['sem'] ?? '',
+                    $data['particulars'] ?? '', $amount, $data['bank'] ?? '', $data['bank_account_no'] ?? '',
+                    $data['bank_branch'] ?? '', $data['bank_branch_code'] ?? '', $voucherDate, $dueDate,
+                ];
+                $stmt->execute(array_merge([$dbId], $vals, $vals));
+                break;
+
+            case 'delete_voucher':
+            case 'delete_vouchers':
+                $stmt = $pdo->prepare("DELETE FROM vouchers WHERE id = ?");
+                $stmt->execute([$id]);
+                break;
 
             // --- USERS ---
             case 'save_user':
@@ -1910,7 +2010,7 @@ if ($method === 'POST' && isset($input['action'])) {
                     // Never let a Payments-tab bulk delete touch loan-sourced rows
                     $pdo->exec('DELETE FROM payments WHERE ' . sqlNotLoanBank());
                 } else {
-                    $allowed = ['students', 'fee_structure', 'enrollments', 'discounts', 'other_charges', 'users', 'banks'];
+                    $allowed = ['students', 'fee_structure', 'enrollments', 'discounts', 'other_charges', 'users', 'banks', 'vouchers'];
                     if (in_array($table, $allowed)) {
                         $pdo->query("TRUNCATE TABLE $table");
                     }

@@ -81,3 +81,7 @@ export async function getImportIndexRequest(type: string) {
 export async function getDiscountAttachmentRequest(id: number | string) {
   return apiPost('get_discount_attachment', { data: { id } });
 }
+
+export async function getNextVoucherNumberRequest(prefix: string) {
+  return apiPost('get_next_voucher_number', { data: { prefix } });
+}

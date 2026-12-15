@@ -6,6 +6,8 @@ interface RecordModalProps {
   app: FeeAppState;
 }
 
+const VOUCHER_PREFIX_KEY = 'voucherLastPrefix';
+
 export function RecordModal({ app }: RecordModalProps) {
   const {
     modalType,
@@ -15,6 +17,7 @@ export function RecordModal({ app }: RecordModalProps) {
     handleSave,
     viewDiscountAttachment,
     handleRegChange,
+    fetchNextVoucherNumber,
     setShowModal,
     data,
     togglePermission,
@@ -25,6 +28,39 @@ export function RecordModal({ app }: RecordModalProps) {
     const bankValue = String(formData.bank || '');
     return bankValue !== '' && bankValue !== 'Cash' && !data.banks.some((b) => b.name === bankValue);
   });
+
+  const [voucherPrefix, setVoucherPrefix] = useState(() => {
+    if (editingId) {
+      const challan = String(formData.challan_no || '');
+      const idx = challan.lastIndexOf('-');
+      return idx > 0 ? challan.slice(0, idx) : '';
+    }
+    try {
+      return localStorage.getItem(VOUCHER_PREFIX_KEY) || '';
+    } catch {
+      return '';
+    }
+  });
+  const [voucherNumberBusy, setVoucherNumberBusy] = useState(false);
+
+  const generateVoucherNumber = async (prefix: string) => {
+    const p = prefix.trim();
+    if (!p) return;
+    setVoucherNumberBusy(true);
+    try {
+      const challanNo = await fetchNextVoucherNumber(p);
+      if (challanNo) {
+        setFormData({ ...formData, challan_no: challanNo });
+        try {
+          localStorage.setItem(VOUCHER_PREFIX_KEY, p);
+        } catch {
+          /* ignore */
+        }
+      }
+    } finally {
+      setVoucherNumberBusy(false);
+    }
+  };
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 z-[100] flex items-center justify-center p-4">
@@ -479,6 +515,143 @@ export function RecordModal({ app }: RecordModalProps) {
                 className="w-full border p-2 rounded"
                 value={String(formData.account_no || '')}
                 onChange={(e) => setFormData({ ...formData, account_no: e.target.value })}
+              />
+              <div className="grid grid-cols-2 gap-4">
+                <input
+                  placeholder="Branch (Optional)"
+                  className="w-full border p-2 rounded"
+                  value={String(formData.branch || '')}
+                  onChange={(e) => setFormData({ ...formData, branch: e.target.value })}
+                />
+                <input
+                  placeholder="Branch Code (Optional)"
+                  className="w-full border p-2 rounded"
+                  value={String(formData.branch_code || '')}
+                  onChange={(e) => setFormData({ ...formData, branch_code: e.target.value })}
+                />
+              </div>
+            </>
+          )}
+
+          {modalType === 'vouchers' && (
+            <>
+              <input
+                required
+                placeholder="Registration No"
+                className="w-full border p-2 rounded"
+                value={String(formData.reg_no || '')}
+                onChange={handleRegChange}
+              />
+              <input
+                placeholder="Student Name"
+                className="w-full border p-2 rounded bg-gray-50 font-bold text-gray-700"
+                value={String(formData.name || '')}
+                readOnly
+              />
+              <input
+                placeholder="Program"
+                className="w-full border p-2 rounded"
+                value={String(formData.program || '')}
+                onChange={(e) => setFormData({ ...formData, program: e.target.value })}
+              />
+              <div className="grid grid-cols-2 gap-4">
+                <input
+                  required
+                  placeholder="Sem (e.g. Spring 2024)"
+                  className="w-full border p-2 rounded"
+                  value={String(formData.sem || '')}
+                  onChange={(e) => setFormData({ ...formData, sem: e.target.value })}
+                />
+                <input
+                  required
+                  type="number"
+                  placeholder="Amount"
+                  className="w-full border p-2 rounded font-bold"
+                  value={String(formData.amount || '')}
+                  onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
+                />
+              </div>
+              <input
+                placeholder="Particulars (e.g. Tuition Fee, Exam Fee)"
+                className="w-full border p-2 rounded"
+                value={String(formData.particulars || '')}
+                onChange={(e) => setFormData({ ...formData, particulars: e.target.value })}
+              />
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Date</label>
+                  <input
+                    type="date"
+                    className="w-full border p-2 rounded"
+                    value={String(formData.date || '')}
+                    onChange={(e) => setFormData({ ...formData, date: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Due Date</label>
+                  <input
+                    type="date"
+                    className="w-full border p-2 rounded"
+                    value={String(formData.due_date || '')}
+                    onChange={(e) => setFormData({ ...formData, due_date: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              <label className="block text-sm font-bold text-gray-700 mt-2 mb-1">Bank</label>
+              <select
+                required
+                className="w-full border p-2 rounded bg-white"
+                value={String(formData.bank || '')}
+                onChange={(e) => {
+                  const b = data.banks.find((bank) => bank.name === e.target.value);
+                  setFormData({
+                    ...formData,
+                    bank: e.target.value,
+                    bank_account_no: b?.account_no || '',
+                    bank_branch: b?.branch || '',
+                    bank_branch_code: b?.branch_code || '',
+                  });
+                }}
+              >
+                <option value="">Select Bank</option>
+                {data.banks.map((b) => (
+                  <option key={b.id} value={b.name}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+              {formData.bank ? (
+                <div className="text-xs text-gray-500">
+                  {formData.bank_account_no ? <>A/C: {String(formData.bank_account_no)} </> : null}
+                  {formData.bank_branch ? <>· Branch: {String(formData.bank_branch)} </> : null}
+                  {formData.bank_branch_code ? <>· Code: {String(formData.bank_branch_code)}</> : null}
+                </div>
+              ) : null}
+
+              <label className="block text-sm font-bold text-gray-700 mt-2 mb-1">Voucher / Challan No</label>
+              <div className="flex gap-2 items-center">
+                <input
+                  placeholder="Prefix (e.g. SAP-F26)"
+                  className="w-1/2 border p-2 rounded"
+                  value={voucherPrefix}
+                  onChange={(e) => setVoucherPrefix(e.target.value)}
+                />
+                <button
+                  type="button"
+                  disabled={voucherNumberBusy || !voucherPrefix.trim()}
+                  onClick={() => generateVoucherNumber(voucherPrefix)}
+                  className="px-3 py-2 bg-gray-100 rounded hover:bg-gray-200 font-bold text-sm whitespace-nowrap disabled:opacity-50"
+                >
+                  {voucherNumberBusy ? 'Generating...' : 'Generate No.'}
+                </button>
+              </div>
+              <input
+                required
+                placeholder="Challan No"
+                className="w-full border p-2 rounded font-mono bg-gray-50"
+                value={String(formData.challan_no || '')}
+                onChange={(e) => setFormData({ ...formData, challan_no: e.target.value })}
               />
             </>
           )}

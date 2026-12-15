@@ -7,6 +7,7 @@ import {
   FileText,
   Landmark,
   Percent,
+  Receipt,
   SettingsIcon,
   Shield,
   Users,
@@ -25,6 +26,7 @@ export const TAB_TABLES = new Set([
   'discounts',
   'others',
   'banks',
+  'vouchers',
   'users',
 ]);
 
@@ -38,6 +40,7 @@ export const TABS: TabDef[] = [
   { id: 'payments', label: 'Payments', icon: CreditCard },
   { id: 'loans', label: 'Other Bank', icon: Wallet },
   { id: 'discounts', label: 'Discounts', icon: Percent },
+  { id: 'vouchers', label: 'Voucher', icon: Receipt },
   { id: 'banks', label: 'Banks', icon: Landmark },
 ];
 
