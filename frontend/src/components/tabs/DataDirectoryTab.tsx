@@ -103,6 +103,21 @@ export function DataDirectoryTab({ app }: DataDirectoryTabProps) {
     window.print();
   };
 
+  // Prints the Voucher Directory listing (not a single voucher's challan —
+  // that's the per-row Print button, which uses printVoucherItem instead).
+  // Same wide-table-wants-landscape override/restore as Payments above.
+  const printVouchersLandscape = () => {
+    const styleTag = document.getElementById('dynamic-print-orientation');
+    const previous = styleTag ? styleTag.innerHTML : '';
+    if (styleTag) styleTag.innerHTML = '@media print { @page { size: A4 landscape; } }';
+    const restore = () => {
+      if (styleTag) styleTag.innerHTML = previous;
+      window.removeEventListener('afterprint', restore);
+    };
+    window.addEventListener('afterprint', restore);
+    window.print();
+  };
+
   const renderRowCells = (item: TableRow) => {
     switch (activeTab) {
       case 'students':
@@ -347,6 +362,14 @@ export function DataDirectoryTab({ app }: DataDirectoryTabProps) {
                 <Printer className="h-4 w-4" /> Print
               </button>
             )}
+            {activeTab === 'vouchers' && (
+              <button
+                onClick={printVouchersLandscape}
+                className="bg-white border border-gray-300 text-gray-700 px-3 py-2 rounded-lg text-sm font-medium hover:bg-gray-50 flex items-center gap-2"
+              >
+                <Printer className="h-4 w-4" /> Print
+              </button>
+            )}
           </div>
         </div>
 
@@ -393,6 +416,47 @@ export function DataDirectoryTab({ app }: DataDirectoryTabProps) {
                   <td className="p-1 border">{String(item.semester ?? '')}</td>
                   <td className="text-right p-1 border">{num(item.amount)}</td>
                   <td className="p-1 border">{String(item.date ?? '')}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {activeTab === 'vouchers' && !printVoucherItem && (
+        <div id="printableArea" className="hidden">
+          <h2 className="text-base font-bold mb-2">Voucher Report</h2>
+          {tabSearch && <p className="mb-2">Filter: {tabSearch}</p>}
+          <table>
+            <thead>
+              <tr>
+                <th className="text-left p-1 border">Challan No</th>
+                <th className="text-left p-1 border">Reg No</th>
+                <th className="text-left p-1 border">Name</th>
+                <th className="text-left p-1 border">Program</th>
+                <th className="text-left p-1 border">Sem</th>
+                <th className="text-left p-1 border">Particulars</th>
+                <th className="text-right p-1 border">Amount</th>
+                <th className="text-left p-1 border">Bank</th>
+                <th className="text-left p-1 border">Date</th>
+                <th className="text-left p-1 border">Due Date</th>
+                <th className="text-left p-1 border">Created By</th>
+              </tr>
+            </thead>
+            <tbody>
+              {tableRows.map((item, i) => (
+                <tr key={i}>
+                  <td className="p-1 border">{String(item.challan_no ?? '')}</td>
+                  <td className="p-1 border">{String(item.reg_no ?? '')}</td>
+                  <td className="p-1 border">{String(item.name ?? '')}</td>
+                  <td className="p-1 border">{String(item.program ?? '')}</td>
+                  <td className="p-1 border">{String(item.sem ?? '')}</td>
+                  <td className="p-1 border">{String(item.particulars ?? '')}</td>
+                  <td className="text-right p-1 border">{num(item.amount)}</td>
+                  <td className="p-1 border">{String(item.bank ?? '')}</td>
+                  <td className="p-1 border">{String(item.date ?? '')}</td>
+                  <td className="p-1 border">{String(item.due_date ?? '')}</td>
+                  <td className="p-1 border">{String(item.created_by ?? '')}</td>
                 </tr>
               ))}
             </tbody>
