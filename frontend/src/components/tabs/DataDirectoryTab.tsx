@@ -62,15 +62,19 @@ export function DataDirectoryTab({ app }: DataDirectoryTabProps) {
 
   const [printVoucherItem, setPrintVoucherItem] = useState<TableRow | null>(null);
 
-  // The 3-copy challan is 3 columns wide and short, so it wants a landscape
-  // page cut down to about half the height of a full A4 sheet — otherwise
-  // the bottom half of the printed page is just blank — same override/
-  // restore approach as printPaymentsLandscape below.
+  // The 3-copy challan is 3 columns wide, so it wants landscape. A custom
+  // short @page height (e.g. 297mm x 125mm) renders correctly in a direct
+  // PDF export, but a real printer/print driver that doesn't support that
+  // exact paper size falls back to standard A4 and centers the shorter page
+  // inside it — producing a tall blank gap above the content instead of
+  // below it. Stick to standard A4 landscape with a small margin so the
+  // content reliably starts at the top; same override/restore approach as
+  // printPaymentsLandscape below.
   useEffect(() => {
     if (!printVoucherItem) return;
     const styleTag = document.getElementById('dynamic-print-orientation');
     const previousOrientation = styleTag ? styleTag.innerHTML : '';
-    if (styleTag) styleTag.innerHTML = '@media print { @page { size: 297mm 125mm; margin: 6mm; } }';
+    if (styleTag) styleTag.innerHTML = '@media print { @page { size: A4 landscape; margin: 6mm; } }';
     const restore = () => {
       if (styleTag) styleTag.innerHTML = previousOrientation;
       setPrintVoucherItem(null);
