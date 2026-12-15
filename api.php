@@ -788,6 +788,17 @@ function findDiscountPct($discounts, $regNo, $semester) {
     return $row ? (float) ($row['discount'] ?? 0) : 0;
 }
 
+// Every table the clearance calculation reads, loaded once.
+function loadClearanceData($pdo) {
+    return [
+        'fees' => $pdo->query("SELECT * FROM fee_structure")->fetchAll(),
+        'enrollments' => $pdo->query("SELECT * FROM enrollments")->fetchAll(PDO::FETCH_ASSOC),
+        'others' => $pdo->query("SELECT * FROM other_charges")->fetchAll(),
+        'discounts' => $pdo->query("SELECT * FROM discounts")->fetchAll(),
+        'payments' => $pdo->query("SELECT * FROM payments")->fetchAll(PDO::FETCH_ASSOC),
+    ];
+}
+
 function computeClearanceReport($pdo, $regNo, $filterSession = '') {
     $searchCanonical = canonicalRegNo($regNo);
     if ($searchCanonical === '') return null;
@@ -795,24 +806,26 @@ function computeClearanceReport($pdo, $regNo, $filterSession = '') {
     $student = findStudentByRegNo($pdo, $searchCanonical);
     if (!$student) return null;
 
+    return computeClearanceFromData($student, $searchCanonical, loadClearanceData($pdo), $filterSession);
+}
+
+// The clearance calculation itself. $data comes from loadClearanceData(); the
+// batch endpoint passes only this student's rows, which gives the same result.
+function computeClearanceFromData($student, $searchCanonical, $data, $filterSession = '') {
     if (!regNoEquals($student['reg_no'], $searchCanonical)) return null;
 
     $student['reg_no'] = $searchCanonical;
     $student = applyRegNoDerivedFields($student);
 
-    $fees = $pdo->query("SELECT * FROM fee_structure")->fetchAll();
+    $fees = $data['fees'];
     $masterFee = findMasterFee($fees, $student);
 
-    $enrollments = filterEnrollmentsForReg(
-        $pdo->query("SELECT * FROM enrollments")->fetchAll(PDO::FETCH_ASSOC),
-        $searchCanonical,
-        $filterSession
-    );
+    $enrollments = filterEnrollmentsForReg($data['enrollments'], $searchCanonical, $filterSession);
 
-    $others = $pdo->query("SELECT * FROM other_charges")->fetchAll();
-    $discounts = $pdo->query("SELECT * FROM discounts")->fetchAll();
+    $others = $data['others'];
+    $discounts = $data['discounts'];
     $studentPayments = [];
-    foreach ($pdo->query("SELECT * FROM payments")->fetchAll(PDO::FETCH_ASSOC) as $p) {
+    foreach ($data['payments'] as $p) {
         if (regNoStrictMatch($p['reg_no'] ?? '', $searchCanonical)) {
             $studentPayments[] = $p;
         }
@@ -926,6 +939,100 @@ function computeClearanceReport($pdo, $regNo, $filterSession = '') {
         'masterFeeFound' => (bool) $masterFee,
         'masterFee' => $masterFee,
     ];
+}
+
+// Net balance (as on the clearance report) for many registration numbers at once.
+// Returns [canonical reg_no => balance] for the students SCS knows.
+function computeBalancesForRegNos($pdo, $regNos) {
+    $data = loadClearanceData($pdo);
+
+    // Bucket every table by student so each student only scans its own rows.
+    // Strict reg matching is exact canonical equality, so the buckets hold
+    // exactly the rows the single-student calculation would pick.
+    $byCanonical = function ($rows) {
+        $out = [];
+        foreach ($rows as $r) {
+            $k = canonicalRegNo($r['reg_no'] ?? '');
+            if ($k !== '') $out[$k][] = $r;
+        }
+        return $out;
+    };
+    $enrollmentsBy = $byCanonical($data['enrollments']);
+    $paymentsBy = $byCanonical($data['payments']);
+    $discountsBy = $byCanonical($data['discounts']);
+    // Gap-fee rules with no reg_no apply to everyone; keep table order with the student's own rows.
+    $othersBy = [];
+    $sharedGap = [];
+    foreach ($data['others'] as $i => $o) {
+        // Same empty() test the single-student gap-fee loop uses.
+        if (empty($o['reg_no'])) {
+            if (strpos(normStr($o['fee_name'] ?? ''), 'gap') !== false) $sharedGap[$i] = $o;
+            continue;
+        }
+        $k = canonicalRegNo($o['reg_no']);
+        if ($k !== '') $othersBy[$k][$i] = $o;
+    }
+
+    $students = [];
+    foreach ($pdo->query("SELECT * FROM students")->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $k = canonicalRegNo($row['reg_no'] ?? '');
+        if ($k !== '' && !isset($students[$k])) $students[$k] = $row;
+    }
+
+    $balances = [];
+    foreach ($regNos as $regNo) {
+        $reg = canonicalRegNo($regNo);
+        if ($reg === '' || isset($balances[$reg])) continue;
+
+        if (isset($students[$reg])) {
+            $student = applyRegNoDerivedFields($students[$reg]);
+        } elseif (isset($enrollmentsBy[$reg]) || isset($paymentsBy[$reg]) || isset($discountsBy[$reg]) || isset($othersBy[$reg])) {
+            // Same fallback as findStudentByRegNo(): known only from transactions.
+            $student = applyRegNoDerivedFields(['reg_no' => $reg, 'degree' => parseDegreeFromRegNo($reg), 'batch' => '']);
+        } else {
+            continue;
+        }
+        $student['reg_no'] = $reg;
+
+        $others = ($othersBy[$reg] ?? []) + $sharedGap;
+        ksort($others);
+        $report = computeClearanceFromData($student, $reg, [
+            'fees' => $data['fees'],
+            'enrollments' => $enrollmentsBy[$reg] ?? [],
+            'others' => array_values($others),
+            'discounts' => $discountsBy[$reg] ?? [],
+            'payments' => $paymentsBy[$reg] ?? [],
+        ]);
+        if ($report) $balances[$reg] = round((float) $report['summary']['balance'], 2);
+    }
+    return $balances;
+}
+
+// Server-to-server endpoint for the admit card app (admitcard.uolcc.edu.pk).
+// Authenticated by the key in admit_api_key.php (not in git), sent as X-Api-Key.
+function handleAdmitBalances($pdo, $data) {
+    $keyFile = __DIR__ . '/admit_api_key.php';
+    $expected = is_file($keyFile) ? trim((string) (include $keyFile)) : '';
+    $sent = trim((string) ($_SERVER['HTTP_X_API_KEY'] ?? ''));
+    if ($expected === '' || $sent === '' || !hash_equals($expected, $sent)) {
+        http_response_code(401);
+        echo json_encode(['status' => 'error', 'message' => 'Invalid API key']);
+        return;
+    }
+    $regNos = $data['reg_nos'] ?? [];
+    if (!is_array($regNos) || count($regNos) > 2000) {
+        http_response_code(400);
+        echo json_encode(['status' => 'error', 'message' => 'reg_nos must be a list of at most 2000']);
+        return;
+    }
+    try {
+        $balances = computeBalancesForRegNos($pdo, array_map('strval', $regNos));
+        echo json_encode(['status' => 'success', 'balances' => $balances ?: new stdClass()]);
+    } catch (Exception $e) {
+        error_log('admit_balances: ' . $e->getMessage());
+        http_response_code(500);
+        echo json_encode(['status' => 'error', 'message' => 'Could not compute balances']);
+    }
 }
 
 function computeSummaryReport($pdo, $filterSession = '') {
@@ -1207,6 +1314,12 @@ function formatDateForDB($dateString) {
 // --- HANDLE REQUESTS ---
 $method = $_SERVER['REQUEST_METHOD'];
 $input = json_decode(file_get_contents('php://input'), true);
+
+// Admit card app: API key instead of a login session.
+if ($method === 'POST' && ($input['action'] ?? '') === 'admit_balances') {
+    handleAdmitBalances($pdo, $input['data'] ?? []);
+    exit;
+}
 
 // GET Request: lightweight meta (counts + reference data)
 if ($method === 'GET') {
