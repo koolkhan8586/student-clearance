@@ -402,6 +402,22 @@ export function DataDirectoryTab({ app }: DataDirectoryTabProps) {
                 className={`flex-1 p-2 ${idx < 2 ? 'border-r-4 border-double border-black' : ''}`}
                 style={{ pageBreakInside: 'avoid' }}
               >
+                <div className="flex items-center gap-2 mb-1">
+                  <img
+                    src="UOL-Green-V1.png"
+                    onError={(e) => {
+                      const img = e.target as HTMLImageElement;
+                      img.onerror = null;
+                      img.src = 'src/UOL-Green-V1.png';
+                    }}
+                    alt="UOL Logo"
+                    className="h-8 w-auto object-contain flex-shrink-0"
+                  />
+                  <div className="text-[9px] leading-tight">
+                    <div className="font-bold">The University of Lahore</div>
+                    <div>School of Accountancy &amp; Finance</div>
+                  </div>
+                </div>
                 <table className="w-full text-[11px] border-collapse mb-1">
                   <tbody>
                     <tr>
@@ -435,10 +451,11 @@ export function DataDirectoryTab({ app }: DataDirectoryTabProps) {
                 <div className="text-[9px] mb-1">
                   <strong>Special Instruction for Bank:-</strong>
                   <br />
-                  Please quote the Challan No against this credit in your bank statement.
-                  {printVoucherItem.bank_account_no
-                    ? ` University collection Account No. ${String(printVoucherItem.bank_account_no)}.`
-                    : ''}
+                  In Bank Statement, Number of this Credit Voucher should be quoted against credit. Lahore School of
+                  Accountancy &amp; Finance collection
+                  {printVoucherItem.bank ? ` ${String(printVoucherItem.bank)}` : ''}
+                  {printVoucherItem.bank_account_no ? `, Account No.-${String(printVoucherItem.bank_account_no)}` : ''}
+                  .
                 </div>
 
                 <div className="text-center text-[11px]">Received with Thanks From</div>
