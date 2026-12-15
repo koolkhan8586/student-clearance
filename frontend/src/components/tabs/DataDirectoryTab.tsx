@@ -249,6 +249,7 @@ export function DataDirectoryTab({ app }: DataDirectoryTabProps) {
             <td className="p-4 text-gray-500">{String(item.bank || '-')}</td>
             <td className="p-4 text-gray-500">{String(item.date ?? '')}</td>
             <td className="p-4 text-gray-500">{String(item.due_date || '-')}</td>
+            <td className="p-4 text-gray-500">{String(item.created_by || '-')}</td>
           </>
         );
       default:
@@ -294,7 +295,7 @@ export function DataDirectoryTab({ app }: DataDirectoryTabProps) {
           </div>
 
           <div className="flex gap-2 flex-wrap md:flex-nowrap">
-            {selectedIds.size > 0 && (
+            {selectedIds.size > 0 && !(activeTab === 'vouchers' && user.role !== 'admin') && (
               <button
                 onClick={deleteSelected}
                 className="bg-red-50 border border-red-200 text-red-700 px-3 py-2 rounded-lg text-sm font-bold hover:bg-red-100 flex items-center gap-2"
@@ -667,6 +668,13 @@ export function DataDirectoryTab({ app }: DataDirectoryTabProps) {
                           <span
                             className="p-2 text-gray-300 cursor-not-allowed"
                             title='Loan-sourced — delete from the "Other Bank" tab'
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </span>
+                        ) : activeTab === 'vouchers' && user.role !== 'admin' ? (
+                          <span
+                            className="p-2 text-gray-300 cursor-not-allowed"
+                            title="Only an admin can delete a voucher"
                           >
                             <Trash2 className="h-4 w-4" />
                           </span>

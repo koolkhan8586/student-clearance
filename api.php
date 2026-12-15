@@ -498,6 +498,7 @@ try {
         ['discounts', 'attachment_data', 'LONGTEXT DEFAULT NULL'],
         ['banks', 'branch', 'VARCHAR(150) DEFAULT NULL'],
         ['banks', 'branch_code', 'VARCHAR(50) DEFAULT NULL'],
+        ['vouchers', 'created_by', 'VARCHAR(100) DEFAULT NULL'],
     ];
 
     try {
@@ -1954,21 +1955,33 @@ if ($method === 'POST' && isset($input['action'])) {
                 $voucherDate = formatDateForDB($data['date'] ?? '');
                 $dueDate = formatDateForDB($data['due_date'] ?? '');
 
-                $stmt = $pdo->prepare("INSERT INTO vouchers
-                    (id, challan_no, reg_no, name, program, sem, particulars, amount, bank, bank_account_no, bank_branch, bank_branch_code, date, due_date)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    ON DUPLICATE KEY UPDATE
-                    challan_no=?, reg_no=?, name=?, program=?, sem=?, particulars=?, amount=?, bank=?, bank_account_no=?, bank_branch=?, bank_branch_code=?, date=?, due_date=?");
-                $vals = [
-                    $challanNo, $reg_no, $data['name'] ?? '', $data['program'] ?? '', $data['sem'] ?? '',
+                $columns = ['id', 'challan_no', 'reg_no', 'name', 'program', 'sem', 'particulars', 'amount', 'bank', 'bank_account_no', 'bank_branch', 'bank_branch_code', 'date', 'due_date'];
+                $values = [$dbId, $challanNo, $reg_no, $data['name'] ?? '', $data['program'] ?? '', $data['sem'] ?? '',
                     $data['particulars'] ?? '', $amount, $data['bank'] ?? '', $data['bank_account_no'] ?? '',
-                    $data['bank_branch'] ?? '', $data['bank_branch_code'] ?? '', $voucherDate, $dueDate,
-                ];
-                $stmt->execute(array_merge([$dbId], $vals, $vals));
+                    $data['bank_branch'] ?? '', $data['bank_branch_code'] ?? '', $voucherDate, $dueDate];
+                $updateCols = ['challan_no=?', 'reg_no=?', 'name=?', 'program=?', 'sem=?', 'particulars=?', 'amount=?', 'bank=?', 'bank_account_no=?', 'bank_branch=?', 'bank_branch_code=?', 'date=?', 'due_date=?'];
+                $updateValues = [$challanNo, $reg_no, $data['name'] ?? '', $data['program'] ?? '', $data['sem'] ?? '',
+                    $data['particulars'] ?? '', $amount, $data['bank'] ?? '', $data['bank_account_no'] ?? '',
+                    $data['bank_branch'] ?? '', $data['bank_branch_code'] ?? '', $voucherDate, $dueDate];
+
+                // Record who created the voucher — only on first creation, and
+                // left out of the UPDATE clause entirely so a later edit (by
+                // this user or another) never overwrites the original creator.
+                if (columnExists($pdo, 'vouchers', 'created_by') && !$dbId) {
+                    $columns[] = 'created_by';
+                    $values[] = $_SESSION['user']['username'] ?? '';
+                }
+
+                $colList = '`' . implode('`, `', $columns) . '`';
+                $placeholders = implode(', ', array_fill(0, count($columns), '?'));
+                $stmt = $pdo->prepare("INSERT INTO vouchers ($colList) VALUES ($placeholders)
+                    ON DUPLICATE KEY UPDATE " . implode(', ', $updateCols));
+                $stmt->execute(array_merge($values, $updateValues));
                 break;
 
             case 'delete_voucher':
             case 'delete_vouchers':
+                requireAdmin();
                 $stmt = $pdo->prepare("DELETE FROM vouchers WHERE id = ?");
                 $stmt->execute([$id]);
                 break;
