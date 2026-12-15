@@ -10,6 +10,7 @@ import {
   getClearanceRequest,
   getDiscountAttachmentRequest,
   getImportIndexRequest,
+  getNextVoucherNumberRequest,
   getSettingsRequest,
   getSummaryRequest,
   loadMetaRequest,
@@ -617,7 +618,8 @@ export function useFeeApp() {
       (modalType === 'payments' ||
         modalType === 'others' ||
         modalType === 'discounts' ||
-        modalType === 'loans') &&
+        modalType === 'loans' ||
+        modalType === 'vouchers') &&
       !newData.name &&
       newData.reg_no
     ) {
@@ -713,11 +715,24 @@ export function useFeeApp() {
           reg_no: reg,
           name: json.student.name,
           student_reference: json.student.reference || '',
+          ...(modalType === 'vouchers' ? { program: json.student.degree || prev.program || '' } : {}),
         }));
       }
     } catch {
       /* ignore */
     }
+  };
+
+  const fetchNextVoucherNumber = async (prefix: string): Promise<string | null> => {
+    if (!prefix) return null;
+    try {
+      const res = await getNextVoucherNumberRequest(prefix);
+      const json = await res.json();
+      if (json.status === 'success' && json.challanNo) return String(json.challanNo);
+    } catch {
+      /* ignore */
+    }
+    return null;
   };
 
   const getHeaders = (type: string): string[] => {
@@ -739,7 +754,9 @@ export function useFeeApp() {
       case 'users':
         return ['username', 'password', 'role', 'permissions'];
       case 'banks':
-        return ['name', 'account_no'];
+        return ['name', 'account_no', 'branch', 'branch_code'];
+      case 'vouchers':
+        return ['challan_no', 'reg_no', 'name', 'program', 'sem', 'particulars', 'amount', 'bank', 'date', 'due_date'];
       default:
         return [];
     }
@@ -757,7 +774,7 @@ export function useFeeApp() {
     }
 
     const wb = XLSX.utils.book_new();
-    const categories = ['students', 'fees', 'enrollments', 'payments', 'discounts', 'others', 'loans', 'users', 'banks'];
+    const categories = ['students', 'fees', 'enrollments', 'payments', 'discounts', 'others', 'loans', 'users', 'banks', 'vouchers'];
     const sheetNames: Record<string, string> = { loans: 'Other Bank' };
 
     let hasData = false;
@@ -1174,6 +1191,7 @@ export function useFeeApp() {
     viewDiscountAttachment,
     openModal,
     handleRegChange,
+    fetchNextVoucherNumber,
     handleFullBackup,
     handleImport,
     confirmImport,

@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import {
   CalendarX,
   Download,
@@ -58,6 +59,18 @@ export function DataDirectoryTab({ app }: DataDirectoryTabProps) {
     setCurrentPage,
     totalPages,
   } = app;
+
+  const [printVoucherItem, setPrintVoucherItem] = useState<TableRow | null>(null);
+
+  useEffect(() => {
+    if (!printVoucherItem) return;
+    const restore = () => {
+      setPrintVoucherItem(null);
+      window.removeEventListener('afterprint', restore);
+    };
+    window.addEventListener('afterprint', restore);
+    window.print();
+  }, [printVoucherItem]);
 
   if (!user) return null;
 
@@ -203,6 +216,27 @@ export function DataDirectoryTab({ app }: DataDirectoryTabProps) {
           <>
             <td className="p-4 font-bold">{String(item.name ?? '')}</td>
             <td className="p-4 font-mono text-gray-600">{String(item.account_no ?? '')}</td>
+            <td className="p-4 text-gray-500">{String(item.branch || '-')}</td>
+            <td className="p-4 text-gray-500">{String(item.branch_code || '-')}</td>
+          </>
+        );
+      case 'vouchers':
+        return (
+          <>
+            <td className="p-4 font-mono">{String(item.challan_no ?? '')}</td>
+            <td className="p-4 font-mono">{String(item.reg_no ?? '')}</td>
+            <td className="p-4">{String(item.name ?? '')}</td>
+            <td className="p-4 text-gray-500">{String(item.program || '-')}</td>
+            <td className="p-4">
+              <span className="bg-teal-100 text-teal-800 px-2 py-1 rounded text-xs font-bold">{String(item.sem ?? '')}</span>
+            </td>
+            <td className="p-4 text-gray-500 max-w-xs truncate" title={String(item.particulars ?? '')}>
+              {String(item.particulars || '-')}
+            </td>
+            <td className="p-4 text-right font-bold">{num(item.amount)}</td>
+            <td className="p-4 text-gray-500">{String(item.bank || '-')}</td>
+            <td className="p-4 text-gray-500">{String(item.date ?? '')}</td>
+            <td className="p-4 text-gray-500">{String(item.due_date || '-')}</td>
           </>
         );
       default:
@@ -353,6 +387,84 @@ export function DataDirectoryTab({ app }: DataDirectoryTabProps) {
         </div>
       )}
 
+      {activeTab === 'vouchers' && printVoucherItem && (
+        <div id="printableArea" className="hidden">
+          {(['Bank Copy', 'Office Copy', 'Student Copy'] as const).map((copyLabel) => (
+            <div
+              key={copyLabel}
+              className="border-2 border-black p-3 mb-3"
+              style={{ pageBreakInside: 'avoid' }}
+            >
+              <div className="flex justify-between items-start border-b-2 border-black pb-2 mb-2">
+                <div>
+                  <div className="font-bold text-sm">The University of Lahore, School of Accountancy &amp; Finance</div>
+                  <div className="text-xs">Bank Deposit Voucher</div>
+                </div>
+                <div className="text-xs font-bold border border-black px-2 py-1">{copyLabel}</div>
+              </div>
+              <table className="w-full text-xs mb-2">
+                <tbody>
+                  <tr>
+                    <td className="p-1 border font-bold w-1/4">Challan No</td>
+                    <td className="p-1 border w-1/4">{String(printVoucherItem.challan_no ?? '')}</td>
+                    <td className="p-1 border font-bold w-1/4">Date</td>
+                    <td className="p-1 border w-1/4">{String(printVoucherItem.date ?? '')}</td>
+                  </tr>
+                  <tr>
+                    <td className="p-1 border font-bold">Bank</td>
+                    <td className="p-1 border">
+                      {String(printVoucherItem.bank ?? '')}
+                      {printVoucherItem.bank_branch ? ` - ${String(printVoucherItem.bank_branch)}` : ''}
+                    </td>
+                    <td className="p-1 border font-bold">Due Date</td>
+                    <td className="p-1 border">{String(printVoucherItem.due_date || '-')}</td>
+                  </tr>
+                  <tr>
+                    <td className="p-1 border font-bold">Branch Code</td>
+                    <td className="p-1 border">{String(printVoucherItem.bank_branch_code || '-')}</td>
+                    <td className="p-1 border font-bold">Account No</td>
+                    <td className="p-1 border">{String(printVoucherItem.bank_account_no || '-')}</td>
+                  </tr>
+                </tbody>
+              </table>
+              <div className="text-xs mb-2">
+                Received with thanks from{' '}
+                <strong>{String(printVoucherItem.name ?? '')}</strong>, Reg No{' '}
+                <strong>{String(printVoucherItem.reg_no ?? '')}</strong>, Program{' '}
+                <strong>{String(printVoucherItem.program || '-')}</strong>, Sem{' '}
+                <strong>{String(printVoucherItem.sem ?? '')}</strong>
+              </div>
+              <table className="w-full text-xs mb-2">
+                <thead>
+                  <tr>
+                    <th className="p-1 border text-left">Particulars</th>
+                    <th className="p-1 border text-right w-1/4">Amount</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td className="p-1 border">{String(printVoucherItem.particulars || '-')}</td>
+                    <td className="p-1 border text-right font-bold">{num(printVoucherItem.amount)}</td>
+                  </tr>
+                  <tr>
+                    <td className="p-1 border text-right font-bold">Total</td>
+                    <td className="p-1 border text-right font-bold">{num(printVoucherItem.amount)}</td>
+                  </tr>
+                </tbody>
+              </table>
+              <div className="text-[10px] text-gray-600 mb-6">
+                Special Instruction for Bank: Please deposit the above amount in the university account and return
+                this slip, duly stamped, to the student.
+              </div>
+              <div className="flex justify-between text-xs pt-4">
+                <div>Depositor's Signature</div>
+                <div>Bank Stamp &amp; Signature</div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
       {activeTab === 'payments' && (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6 no-print">
           <div className="bg-white p-4 rounded-xl shadow-sm border-l-4 border-green-500">
@@ -494,6 +606,15 @@ export function DataDirectoryTab({ app }: DataDirectoryTabProps) {
                         >
                           <i className="fas fa-edit"></i> Edit
                         </button>
+                        {activeTab === 'vouchers' && (
+                          <button
+                            onClick={() => setPrintVoucherItem(item)}
+                            className="p-2 text-gray-600 hover:bg-gray-100 rounded"
+                            title="Print voucher"
+                          >
+                            <Printer className="h-4 w-4" />
+                          </button>
+                        )}
                         {activeTab === 'payments' && isLoanBank(item.bank) ? (
                           <span
                             className="p-2 text-gray-300 cursor-not-allowed"

@@ -35,6 +35,8 @@ export interface Bank {
   id?: number;
   name: string;
   account_no?: string;
+  branch?: string;
+  branch_code?: string;
 }
 
 export interface UserRecord {
