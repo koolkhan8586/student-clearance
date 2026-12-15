@@ -1,8 +1,92 @@
+import { useState } from 'react';
 import { DEFAULT_MESSAGE_TEMPLATE } from '../../utils/constants';
 import type { FeeAppState } from '../../hooks/useFeeApp';
 
 interface SettingsTabProps {
   app: FeeAppState;
+}
+
+function VoucherParticularsSettings({ app }: SettingsTabProps) {
+  const { data, saveParticular, deleteParticular } = app;
+  const [name, setName] = useState('');
+  const [prefix, setPrefix] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const handleAdd = async () => {
+    if (!name.trim()) return;
+    setBusy(true);
+    const ok = await saveParticular({ name: name.trim(), prefix: prefix.trim() });
+    setBusy(false);
+    if (ok) {
+      setName('');
+      setPrefix('');
+    }
+  };
+
+  const handleDelete = (id: number | string | undefined) => {
+    if (!id) return;
+    if (!confirm('Delete this voucher particular?')) return;
+    deleteParticular(id);
+  };
+
+  return (
+    <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200 space-y-4">
+      <h3 className="font-bold text-gray-700">Voucher Particulars</h3>
+      <p className="text-xs text-gray-500">
+        The list of fee types offered in the Voucher tab's "Particulars" dropdown. Give one a prefix (e.g.
+        "SAP-F26") so picking it also auto-generates that voucher's Challan No.
+      </p>
+
+      {data.particulars.length > 0 && (
+        <div className="divide-y border rounded-lg">
+          {data.particulars.map((p) => (
+            <div key={p.id} className="flex items-center justify-between px-3 py-2 text-sm">
+              <div>
+                <span className="font-bold">{p.name}</span>
+                {p.prefix ? <span className="text-gray-400 ml-2 font-mono text-xs">{p.prefix}</span> : null}
+              </div>
+              <button
+                type="button"
+                onClick={() => handleDelete(p.id)}
+                className="text-red-600 text-xs hover:underline"
+              >
+                Remove
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="flex gap-2 items-end">
+        <div className="flex-1">
+          <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Name</label>
+          <input
+            placeholder="e.g. SAP Fee"
+            className="w-full border p-2 rounded"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </div>
+        <div className="flex-1">
+          <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Auto-Number Prefix (optional)</label>
+          <input
+            placeholder="e.g. SAP-F26"
+            className="w-full border p-2 rounded"
+            value={prefix}
+            onChange={(e) => setPrefix(e.target.value)}
+          />
+        </div>
+        <button
+          type="button"
+          disabled={busy || !name.trim()}
+          onClick={handleAdd}
+          className="px-4 py-2 bg-blue-600 text-white rounded-lg font-bold hover:bg-blue-700 disabled:opacity-50"
+        >
+          Add
+        </button>
+      </div>
+    </div>
+  );
 }
 
 export function SettingsTab({ app }: SettingsTabProps) {
@@ -205,6 +289,8 @@ export function SettingsTab({ app }: SettingsTabProps) {
           </button>
         </form>
       )}
+
+      <VoucherParticularsSettings app={app} />
     </div>
   );
 }

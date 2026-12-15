@@ -42,6 +42,7 @@ export function useFeeApp() {
   const [meta, setMeta] = useState<Meta>({
     fees: [],
     banks: [],
+    particulars: [],
     sessions: [],
     counts: {},
     users: [],
@@ -58,6 +59,7 @@ export function useFeeApp() {
     () => ({
       fees: meta.fees || [],
       banks: meta.banks || [],
+      particulars: meta.particulars || [],
       users: meta.users || [],
       students: activeTab === 'students' ? tableRows : [],
       enrollments: activeTab === 'enrollments' ? tableRows : [],
@@ -131,6 +133,7 @@ export function useFeeApp() {
       setMeta({
         fees: Array.isArray(json.fees) ? json.fees : [],
         banks: Array.isArray(json.banks) ? json.banks : [],
+        particulars: Array.isArray(json.particulars) ? json.particulars : [],
         sessions: Array.isArray(json.sessions) ? json.sessions : [],
         counts: json.counts || {},
         users: Array.isArray(json.users) ? json.users : [],
@@ -445,6 +448,20 @@ export function useFeeApp() {
     }
   };
 
+  const saveParticular = async (particularData: Record<string, unknown>, id: number | string | null = null) => {
+    const apiData = { ...particularData };
+    if (!id) delete apiData.id;
+    const ok = await postToApi('save_particular', { data: apiData, id }, true);
+    if (ok) loadMeta();
+    return ok;
+  };
+
+  const deleteParticular = async (id: number | string) => {
+    const ok = await postToApi('delete_particular', { id }, true);
+    if (ok) loadMeta();
+    return ok;
+  };
+
   const generateClearancePdfBase64 = async () => {
     const element = document.getElementById('printableArea');
     if (!element) throw new Error('Printable area not found');
@@ -688,7 +705,9 @@ export function useFeeApp() {
           ? { role: 'user', permissions: [] }
           : type === 'loans'
             ? { bank: 'Loan' }
-            : {},
+            : type === 'vouchers'
+              ? { date: new Date().toISOString().slice(0, 10) }
+              : {},
       );
       setEditingId(null);
     }
@@ -1208,6 +1227,8 @@ export function useFeeApp() {
     exportSessionDetailExcel,
     exportSessionDetailCsv,
     saveSettings,
+    saveParticular,
+    deleteParticular,
     sendClearance,
     norm,
     num,

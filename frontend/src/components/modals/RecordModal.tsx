@@ -22,11 +22,22 @@ export function RecordModal({ app }: RecordModalProps) {
     data,
     togglePermission,
     norm,
+    uniqueSessions,
   } = app;
 
   const [customBank, setCustomBank] = useState(() => {
     const bankValue = String(formData.bank || '');
     return bankValue !== '' && bankValue !== 'Cash' && !data.banks.some((b) => b.name === bankValue);
+  });
+
+  const [customSem, setCustomSem] = useState(() => {
+    const semValue = String(formData.sem || '');
+    return semValue !== '' && !uniqueSessions.includes(semValue);
+  });
+
+  const [customParticular, setCustomParticular] = useState(() => {
+    const val = String(formData.particulars || '');
+    return val !== '' && !data.particulars.some((p) => p.name === val);
   });
 
   const [voucherPrefix, setVoucherPrefix] = useState(() => {
@@ -43,14 +54,14 @@ export function RecordModal({ app }: RecordModalProps) {
   });
   const [voucherNumberBusy, setVoucherNumberBusy] = useState(false);
 
-  const generateVoucherNumber = async (prefix: string) => {
+  const generateVoucherNumber = async (prefix: string, extraFields: Record<string, unknown> = {}) => {
     const p = prefix.trim();
     if (!p) return;
     setVoucherNumberBusy(true);
     try {
       const challanNo = await fetchNextVoucherNumber(p);
+      setFormData({ ...formData, ...extraFields, ...(challanNo ? { challan_no: challanNo } : {}) });
       if (challanNo) {
-        setFormData({ ...formData, challan_no: challanNo });
         try {
           localStorage.setItem(VOUCHER_PREFIX_KEY, p);
         } catch {
@@ -59,6 +70,22 @@ export function RecordModal({ app }: RecordModalProps) {
       }
     } finally {
       setVoucherNumberBusy(false);
+    }
+  };
+
+  const handleParticularChange = async (value: string) => {
+    if (value === '__other__') {
+      setCustomParticular(true);
+      setFormData({ ...formData, particulars: '' });
+      return;
+    }
+    setCustomParticular(false);
+    const p = data.particulars.find((pt) => pt.name === value);
+    if (p?.prefix) {
+      setVoucherPrefix(p.prefix);
+      await generateVoucherNumber(p.prefix, { particulars: value });
+    } else {
+      setFormData({ ...formData, particulars: value });
     }
   };
 
@@ -555,13 +582,41 @@ export function RecordModal({ app }: RecordModalProps) {
                 onChange={(e) => setFormData({ ...formData, program: e.target.value })}
               />
               <div className="grid grid-cols-2 gap-4">
-                <input
-                  required
-                  placeholder="Sem (e.g. Spring 2024)"
-                  className="w-full border p-2 rounded"
-                  value={String(formData.sem || '')}
-                  onChange={(e) => setFormData({ ...formData, sem: e.target.value })}
-                />
+                <div>
+                  <select
+                    required
+                    className="w-full border p-2 rounded bg-white"
+                    value={customSem ? '__other__' : String(formData.sem || '')}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      if (v === '__other__') {
+                        setCustomSem(true);
+                        setFormData({ ...formData, sem: '' });
+                      } else {
+                        setCustomSem(false);
+                        setFormData({ ...formData, sem: v });
+                      }
+                    }}
+                  >
+                    <option value="">Select Sem</option>
+                    {uniqueSessions.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                    <option value="__other__">Other</option>
+                  </select>
+                  {customSem && (
+                    <input
+                      required
+                      autoFocus
+                      placeholder="Sem (e.g. Spring 2024)"
+                      className="w-full border p-2 rounded mt-2"
+                      value={String(formData.sem || '')}
+                      onChange={(e) => setFormData({ ...formData, sem: e.target.value })}
+                    />
+                  )}
+                </div>
                 <input
                   required
                   type="number"
@@ -571,12 +626,29 @@ export function RecordModal({ app }: RecordModalProps) {
                   onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
                 />
               </div>
-              <input
-                placeholder="Particulars (e.g. Tuition Fee, Exam Fee)"
-                className="w-full border p-2 rounded"
-                value={String(formData.particulars || '')}
-                onChange={(e) => setFormData({ ...formData, particulars: e.target.value })}
-              />
+              <label className="block text-sm font-bold text-gray-700 mt-2 mb-1">Particulars</label>
+              <select
+                className="w-full border p-2 rounded bg-white"
+                value={customParticular ? '__other__' : String(formData.particulars || '')}
+                onChange={(e) => handleParticularChange(e.target.value)}
+              >
+                <option value="">Select Particular</option>
+                {data.particulars.map((p) => (
+                  <option key={p.id} value={p.name}>
+                    {p.name}
+                  </option>
+                ))}
+                <option value="__other__">Other</option>
+              </select>
+              {customParticular && (
+                <input
+                  autoFocus
+                  placeholder="Particulars (e.g. Tuition Fee, Exam Fee)"
+                  className="w-full border p-2 rounded mt-2"
+                  value={String(formData.particulars || '')}
+                  onChange={(e) => setFormData({ ...formData, particulars: e.target.value })}
+                />
+              )}
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Date</label>
