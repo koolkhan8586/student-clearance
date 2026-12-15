@@ -62,9 +62,15 @@ export function DataDirectoryTab({ app }: DataDirectoryTabProps) {
 
   const [printVoucherItem, setPrintVoucherItem] = useState<TableRow | null>(null);
 
+  // The 3-copy challan is 3 columns wide, so it always wants landscape —
+  // same override/restore approach as printPaymentsLandscape below.
   useEffect(() => {
     if (!printVoucherItem) return;
+    const styleTag = document.getElementById('dynamic-print-orientation');
+    const previousOrientation = styleTag ? styleTag.innerHTML : '';
+    if (styleTag) styleTag.innerHTML = '@media print { @page { size: A4 landscape; } }';
     const restore = () => {
+      if (styleTag) styleTag.innerHTML = previousOrientation;
       setPrintVoucherItem(null);
       window.removeEventListener('afterprint', restore);
     };
@@ -389,79 +395,110 @@ export function DataDirectoryTab({ app }: DataDirectoryTabProps) {
 
       {activeTab === 'vouchers' && printVoucherItem && (
         <div id="printableArea" className="hidden">
-          {(['Bank Copy', 'Office Copy', 'Student Copy'] as const).map((copyLabel) => (
-            <div
-              key={copyLabel}
-              className="border-2 border-black p-3 mb-3"
-              style={{ pageBreakInside: 'avoid' }}
-            >
-              <div className="flex justify-between items-start border-b-2 border-black pb-2 mb-2">
-                <div>
-                  <div className="font-bold text-sm">The University of Lahore, School of Accountancy &amp; Finance</div>
-                  <div className="text-xs">Bank Deposit Voucher</div>
+          <div className="flex w-full">
+            {(['Bank Copy', 'Office Copy', 'Student Copy'] as const).map((copyLabel, idx) => (
+              <div
+                key={copyLabel}
+                className={`flex-1 p-2 ${idx < 2 ? 'border-r-4 border-double border-black' : ''}`}
+                style={{ pageBreakInside: 'avoid' }}
+              >
+                <div className="flex items-center gap-2 mb-1">
+                  <img
+                    src="UOL-Green-V1.png"
+                    onError={(e) => {
+                      const img = e.target as HTMLImageElement;
+                      img.onerror = null;
+                      img.src = 'src/UOL-Green-V1.png';
+                    }}
+                    alt="UOL Logo"
+                    className="h-8 w-auto object-contain flex-shrink-0"
+                  />
+                  <div className="text-[9px] leading-tight">
+                    <div className="font-bold">The University of Lahore</div>
+                    <div>School of Accountancy &amp; Finance</div>
+                  </div>
                 </div>
-                <div className="text-xs font-bold border border-black px-2 py-1">{copyLabel}</div>
+                <table className="w-full text-[11px] border-collapse mb-1">
+                  <tbody>
+                    <tr>
+                      <td colSpan={2} className="border border-black p-1 text-center font-bold">
+                        {copyLabel}
+                      </td>
+                    </tr>
+                    <tr>
+                      <td className="border border-black p-1 font-bold w-1/3">Challan No</td>
+                      <td className="border border-black p-1">{String(printVoucherItem.challan_no ?? '')}</td>
+                    </tr>
+                    <tr>
+                      <td className="border border-black p-1">
+                        <span className="font-bold">Due Date</span> {String(printVoucherItem.due_date || '-')}
+                      </td>
+                      <td className="border border-black p-1">
+                        <span className="font-bold">Date</span> {String(printVoucherItem.date ?? '')}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+
+                <div className="text-center text-[11px] mb-1">
+                  <div className="font-bold">{String(printVoucherItem.bank || '-')}</div>
+                  {printVoucherItem.bank_branch ? <div>Branch: {String(printVoucherItem.bank_branch)}</div> : null}
+                  {printVoucherItem.bank_branch_code ? (
+                    <div>Branch Code: {String(printVoucherItem.bank_branch_code)}</div>
+                  ) : null}
+                </div>
+
+                <div className="text-[9px] mb-1">
+                  <strong>Special Instruction for Bank:-</strong>
+                  <br />
+                  In Bank Statement, Number of this Credit Voucher should be quoted against credit. Lahore School of
+                  Accountancy &amp; Finance collection
+                  {printVoucherItem.bank ? ` ${String(printVoucherItem.bank)}` : ''}
+                  {printVoucherItem.bank_account_no ? `, Account No.-${String(printVoucherItem.bank_account_no)}` : ''}
+                  .
+                </div>
+
+                <div className="text-center text-[11px]">Received with Thanks From</div>
+                <div className="text-center font-bold text-sm mb-1">{String(printVoucherItem.name ?? '')}</div>
+
+                <table className="w-full text-[11px] border-collapse mb-1">
+                  <tbody>
+                    <tr>
+                      <td className="border border-black p-1 font-bold w-1/4">Reg No</td>
+                      <td className="border border-black p-1" colSpan={3}>
+                        {String(printVoucherItem.reg_no ?? '')}
+                      </td>
+                    </tr>
+                    <tr>
+                      <td className="border border-black p-1 font-bold">Program</td>
+                      <td className="border border-black p-1">{String(printVoucherItem.program || '-')}</td>
+                      <td className="border border-black p-1 font-bold">Sem</td>
+                      <td className="border border-black p-1">{String(printVoucherItem.sem ?? '')}</td>
+                    </tr>
+                  </tbody>
+                </table>
+
+                <table className="w-full text-[11px] border-collapse">
+                  <thead>
+                    <tr>
+                      <th className="border border-black p-1 text-left">Particulars</th>
+                      <th className="border border-black p-1 text-right">Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td className="border border-black p-1 font-bold">{String(printVoucherItem.particulars || '-')}</td>
+                      <td className="border border-black p-1 text-right">{num(printVoucherItem.amount)}</td>
+                    </tr>
+                    <tr>
+                      <td className="border border-black p-1 font-bold">Total</td>
+                      <td className="border border-black p-1 text-right font-bold">{num(printVoucherItem.amount)}</td>
+                    </tr>
+                  </tbody>
+                </table>
               </div>
-              <table className="w-full text-xs mb-2">
-                <tbody>
-                  <tr>
-                    <td className="p-1 border font-bold w-1/4">Challan No</td>
-                    <td className="p-1 border w-1/4">{String(printVoucherItem.challan_no ?? '')}</td>
-                    <td className="p-1 border font-bold w-1/4">Date</td>
-                    <td className="p-1 border w-1/4">{String(printVoucherItem.date ?? '')}</td>
-                  </tr>
-                  <tr>
-                    <td className="p-1 border font-bold">Bank</td>
-                    <td className="p-1 border">
-                      {String(printVoucherItem.bank ?? '')}
-                      {printVoucherItem.bank_branch ? ` - ${String(printVoucherItem.bank_branch)}` : ''}
-                    </td>
-                    <td className="p-1 border font-bold">Due Date</td>
-                    <td className="p-1 border">{String(printVoucherItem.due_date || '-')}</td>
-                  </tr>
-                  <tr>
-                    <td className="p-1 border font-bold">Branch Code</td>
-                    <td className="p-1 border">{String(printVoucherItem.bank_branch_code || '-')}</td>
-                    <td className="p-1 border font-bold">Account No</td>
-                    <td className="p-1 border">{String(printVoucherItem.bank_account_no || '-')}</td>
-                  </tr>
-                </tbody>
-              </table>
-              <div className="text-xs mb-2">
-                Received with thanks from{' '}
-                <strong>{String(printVoucherItem.name ?? '')}</strong>, Reg No{' '}
-                <strong>{String(printVoucherItem.reg_no ?? '')}</strong>, Program{' '}
-                <strong>{String(printVoucherItem.program || '-')}</strong>, Sem{' '}
-                <strong>{String(printVoucherItem.sem ?? '')}</strong>
-              </div>
-              <table className="w-full text-xs mb-2">
-                <thead>
-                  <tr>
-                    <th className="p-1 border text-left">Particulars</th>
-                    <th className="p-1 border text-right w-1/4">Amount</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td className="p-1 border">{String(printVoucherItem.particulars || '-')}</td>
-                    <td className="p-1 border text-right font-bold">{num(printVoucherItem.amount)}</td>
-                  </tr>
-                  <tr>
-                    <td className="p-1 border text-right font-bold">Total</td>
-                    <td className="p-1 border text-right font-bold">{num(printVoucherItem.amount)}</td>
-                  </tr>
-                </tbody>
-              </table>
-              <div className="text-[10px] text-gray-600 mb-6">
-                Special Instruction for Bank: Please deposit the above amount in the university account and return
-                this slip, duly stamped, to the student.
-              </div>
-              <div className="flex justify-between text-xs pt-4">
-                <div>Depositor's Signature</div>
-                <div>Bank Stamp &amp; Signature</div>
-              </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
       )}
 
