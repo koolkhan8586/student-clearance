@@ -775,7 +775,7 @@ export function useFeeApp() {
       case 'banks':
         return ['name', 'account_no', 'branch', 'branch_code'];
       case 'vouchers':
-        return ['challan_no', 'reg_no', 'name', 'program', 'sem', 'particulars', 'amount', 'bank', 'date', 'due_date'];
+        return ['challan_no', 'reg_no', 'name', 'program', 'sem', 'particulars', 'amount', 'bank', 'date', 'due_date', 'created_by'];
       default:
         return [];
     }
