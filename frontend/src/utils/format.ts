@@ -37,3 +37,48 @@ export const getTermRank = (sem: string | undefined): number => {
   if (s.includes('summer')) return 3;
   return 4;
 };
+
+const ONES = [
+  '', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten',
+  'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen',
+];
+const TENS = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+
+const threeDigitsToWords = (n: number): string => {
+  let out = '';
+  if (n >= 100) {
+    out += `${ONES[Math.floor(n / 100)]} Hundred`;
+    n %= 100;
+    if (n) out += ' ';
+  }
+  if (n >= 20) {
+    out += TENS[Math.floor(n / 10)];
+    if (n % 10) out += ` ${ONES[n % 10]}`;
+  } else if (n > 0) {
+    out += ONES[n];
+  }
+  return out;
+};
+
+/** Pakistani Rupees in words, using the Lakh/Crore grouping (e.g. 150000 -> "One Lakh Fifty Thousand"). */
+export const amountInWords = (amount: unknown): string => {
+  const value = Math.round(Math.abs(parseFloat(String(amount || 0))));
+  if (value === 0) return 'Rupees Zero Only';
+
+  let n = value;
+  const crore = Math.floor(n / 10000000);
+  n %= 10000000;
+  const lakh = Math.floor(n / 100000);
+  n %= 100000;
+  const thousand = Math.floor(n / 1000);
+  n %= 1000;
+  const hundred = n;
+
+  const parts: string[] = [];
+  if (crore) parts.push(`${threeDigitsToWords(crore)} Crore`);
+  if (lakh) parts.push(`${threeDigitsToWords(lakh)} Lakh`);
+  if (thousand) parts.push(`${threeDigitsToWords(thousand)} Thousand`);
+  if (hundred) parts.push(threeDigitsToWords(hundred));
+
+  return `Rupees ${parts.join(' ')} Only`;
+};
