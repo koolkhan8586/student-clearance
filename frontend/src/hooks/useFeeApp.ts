@@ -122,7 +122,7 @@ export function useFeeApp() {
       const res = await loadMetaRequest();
       if (res.status === 401) {
         setUser(null);
-        sessionStorage.removeItem('feeUser');
+        localStorage.removeItem('feeUser');
         return false;
       }
       const json = await res.json();
@@ -177,7 +177,7 @@ export function useFeeApp() {
         });
         if (res.status === 401) {
           setUser(null);
-          sessionStorage.removeItem('feeUser');
+          localStorage.removeItem('feeUser');
           return;
         }
         const json = await res.json();
@@ -235,17 +235,17 @@ export function useFeeApp() {
   }, [printOrientation]);
 
   useEffect(() => {
-    const storedUser = sessionStorage.getItem('feeUser');
+    const storedUser = localStorage.getItem('feeUser');
     if (storedUser) {
       try {
         const parsedUser = JSON.parse(storedUser) as User;
         if (parsedUser && typeof parsedUser === 'object' && parsedUser.role && Array.isArray(parsedUser.permissions)) {
           setUser(parsedUser);
         } else {
-          sessionStorage.removeItem('feeUser');
+          localStorage.removeItem('feeUser');
         }
       } catch {
-        sessionStorage.removeItem('feeUser');
+        localStorage.removeItem('feeUser');
       }
     }
   }, []);
@@ -418,7 +418,7 @@ export function useFeeApp() {
         const res = await apiPost(action, payload);
         if (res.status === 401) {
           setUser(null);
-          sessionStorage.removeItem('feeUser');
+          localStorage.removeItem('feeUser');
           alert('Your session has expired. Please log in again.');
           return false;
         }
@@ -541,7 +541,7 @@ export function useFeeApp() {
           found.permissions = [];
         }
         setUser(found);
-        sessionStorage.setItem('feeUser', JSON.stringify(found));
+        localStorage.setItem('feeUser', JSON.stringify(found));
         setLoginData({ username: '', password: '' });
         const foundPerms = found.permissions || [];
         if (found.role === 'admin' || foundPerms.includes('clearance')) setActiveTab('clearance');
@@ -562,7 +562,7 @@ export function useFeeApp() {
       /* ignore */
     }
     setUser(null);
-    sessionStorage.removeItem('feeUser');
+    localStorage.removeItem('feeUser');
     setClearanceResult(null);
     setActiveTab('clearance');
   };

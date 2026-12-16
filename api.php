@@ -1,7 +1,13 @@
 <?php
+// Keep users logged in for 24 hours of inactivity instead of the PHP
+// defaults (a browser-session-only cookie, and a ~24 minute server-side
+// session.gc_maxlifetime) — both of which were logging people out far
+// sooner than the cookie's own lifetime implied.
+$sessionLifetimeSeconds = 24 * 60 * 60;
+ini_set('session.gc_maxlifetime', (string) $sessionLifetimeSeconds);
 session_cache_limiter('');
 session_set_cookie_params([
-    'lifetime' => 0,
+    'lifetime' => $sessionLifetimeSeconds,
     'path'     => '/',
     'httponly' => true,
     'samesite' => 'Lax',
