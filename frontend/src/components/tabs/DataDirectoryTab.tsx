@@ -81,7 +81,41 @@ export function DataDirectoryTab({ app }: DataDirectoryTabProps) {
       window.removeEventListener('afterprint', restore);
     };
     window.addEventListener('afterprint', restore);
-    window.print();
+
+    // The logo <img> is freshly mounted this same render (the printable
+    // area only exists while printVoucherItem is set), so on a browser that
+    // hasn't already cached it this session, window.print() would otherwise
+    // fire before it finishes loading — printing a blank logo the first
+    // time, then showing it correctly on every print after (once cached).
+    let cancelled = false;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const doPrint = () => {
+      if (!cancelled) window.print();
+    };
+    const printableEl = document.getElementById('printableArea');
+    const images = printableEl ? Array.from(printableEl.querySelectorAll('img')) : [];
+    const pending = images.filter((img) => !img.complete);
+    if (pending.length === 0) {
+      doPrint();
+    } else {
+      let remaining = pending.length;
+      const onSettled = () => {
+        remaining -= 1;
+        if (remaining <= 0) doPrint();
+      };
+      pending.forEach((img) => {
+        img.addEventListener('load', onSettled, { once: true });
+        img.addEventListener('error', onSettled, { once: true });
+      });
+      // Safety net in case an image never fires load/error for some reason.
+      timeout = setTimeout(doPrint, 2000);
+    }
+
+    return () => {
+      cancelled = true;
+      if (timeout) clearTimeout(timeout);
+      window.removeEventListener('afterprint', restore);
+    };
   }, [printVoucherItem]);
 
   if (!user) return null;
