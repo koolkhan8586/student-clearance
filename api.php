@@ -21,8 +21,60 @@ header("Content-Type: application/json");
 header("Cache-Control: no-store, no-cache, must-revalidate");
 header("Pragma: no-cache");
 
+const REMEMBER_COOKIE_NAME = 'remember_token';
+const REMEMBER_TOKEN_LIFETIME = 24 * 60 * 60;
+
+function setRememberCookie($rawToken, $expiresAt) {
+    setcookie(REMEMBER_COOKIE_NAME, $rawToken, [
+        'expires'  => $expiresAt,
+        'path'     => '/',
+        'httponly' => true,
+        'samesite' => 'Lax',
+        'secure'   => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+    ]);
+}
+
+function clearRememberCookie() {
+    setcookie(REMEMBER_COOKIE_NAME, '', [
+        'expires'  => time() - 3600,
+        'path'     => '/',
+        'httponly' => true,
+        'samesite' => 'Lax',
+        'secure'   => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+    ]);
+}
+
+// Not logged in via the current PHP session? Fall back to the long-lived
+// remember-me cookie (backed by auth_tokens, not PHP's own session storage)
+// before giving up — see the auth_tokens table comment for why this exists.
 function requireAuth() {
     if (empty($_SESSION['user'])) {
+        global $pdo;
+        if (!empty($pdo) && !empty($_COOKIE[REMEMBER_COOKIE_NAME])) {
+            try {
+                $tokenHash = hash('sha256', $_COOKIE[REMEMBER_COOKIE_NAME]);
+                $stmt = $pdo->prepare("SELECT u.id, u.username, u.role, u.permissions
+                    FROM auth_tokens t JOIN users u ON u.id = t.user_id
+                    WHERE t.token_hash = ? AND t.expires_at > NOW()");
+                $stmt->execute([$tokenHash]);
+                $row = $stmt->fetch();
+                if ($row) {
+                    $_SESSION['user'] = [
+                        'id'          => $row['id'],
+                        'username'    => $row['username'],
+                        'role'        => $row['role'],
+                        'permissions' => json_decode($row['permissions'] ?? '[]'),
+                    ];
+                    $newExpiresAt = time() + REMEMBER_TOKEN_LIFETIME;
+                    $upd = $pdo->prepare("UPDATE auth_tokens SET expires_at = ? WHERE token_hash = ?");
+                    $upd->execute([date('Y-m-d H:i:s', $newExpiresAt), $tokenHash]);
+                    setRememberCookie($_COOKIE[REMEMBER_COOKIE_NAME], $newExpiresAt);
+                    return;
+                }
+            } catch (\Exception $e) {
+                // Fall through to the 401 below.
+            }
+        }
         http_response_code(401);
         echo json_encode(['status' => 'error', 'message' => 'Not authenticated']);
         exit;
@@ -417,6 +469,20 @@ try {
     $pdo->exec("CREATE TABLE IF NOT EXISTS discounts (id INT AUTO_INCREMENT PRIMARY KEY, reg_no VARCHAR(50), name VARCHAR(100), term VARCHAR(50), discount DECIMAL(10,2))");
     $pdo->exec("CREATE TABLE IF NOT EXISTS other_charges (id INT AUTO_INCREMENT PRIMARY KEY, reg_no VARCHAR(50), name VARCHAR(100), semester VARCHAR(50), fee_name VARCHAR(100), amount DECIMAL(10,2))");
     $pdo->exec("CREATE TABLE IF NOT EXISTS users (id INT AUTO_INCREMENT PRIMARY KEY, username VARCHAR(50) UNIQUE, password VARCHAR(255), role VARCHAR(20), permissions TEXT)");
+    // Backs the "stay logged in" remember-me cookie. Kept independent of PHP's
+    // own session storage/garbage-collection: on many hosts (Debian/Ubuntu in
+    // particular) idle session *files* are swept by a system cron job on a
+    // fixed interval from php.ini, which a per-request ini_set() can't override
+    // — so a user could still get logged out well under 24h even with the
+    // session cookie's own lifetime set correctly. This table lets requireAuth()
+    // transparently re-establish $_SESSION['user'] when that happens, as long
+    // as the remember-me cookie itself (also good for 24h, sliding) is valid.
+    $pdo->exec("CREATE TABLE IF NOT EXISTS auth_tokens (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        user_id INT,
+        token_hash VARCHAR(64) UNIQUE,
+        expires_at DATETIME
+    )");
     $pdo->exec("CREATE TABLE IF NOT EXISTS banks (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(100) UNIQUE, account_no VARCHAR(100))");
     $pdo->exec("CREATE TABLE IF NOT EXISTS vouchers (
         id INT AUTO_INCREMENT PRIMARY KEY,
@@ -1443,6 +1509,13 @@ if ($method === 'POST' && isset($input['action'])) {
                     'permissions' => json_decode($u['permissions'] ?? '[]'),
                 ];
                 $_SESSION['user'] = $sessionUser;
+
+                $rawToken = bin2hex(random_bytes(32));
+                $expiresAt = time() + REMEMBER_TOKEN_LIFETIME;
+                $ins = $pdo->prepare("INSERT INTO auth_tokens (user_id, token_hash, expires_at) VALUES (?, ?, ?)");
+                $ins->execute([$u['id'], hash('sha256', $rawToken), date('Y-m-d H:i:s', $expiresAt)]);
+                setRememberCookie($rawToken, $expiresAt);
+
                 echo json_encode(['status' => 'success', 'user' => $sessionUser]);
             } else {
                 echo json_encode(['status' => 'error', 'message' => 'Invalid username or password']);
@@ -1454,6 +1527,15 @@ if ($method === 'POST' && isset($input['action'])) {
     }
 
     if ($action === 'logout') {
+        if (!empty($_COOKIE[REMEMBER_COOKIE_NAME])) {
+            try {
+                $del = $pdo->prepare("DELETE FROM auth_tokens WHERE token_hash = ?");
+                $del->execute([hash('sha256', $_COOKIE[REMEMBER_COOKIE_NAME])]);
+            } catch (\Exception $e) {
+                // Best-effort — still proceed with logging out below.
+            }
+        }
+        clearRememberCookie();
         $_SESSION = [];
         session_destroy();
         echo json_encode(['status' => 'success']);

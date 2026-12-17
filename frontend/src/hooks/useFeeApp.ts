@@ -314,6 +314,12 @@ export function useFeeApp() {
     setClearanceResult(null);
     try {
       const res = await getClearanceRequest(reg, filterSession);
+      if (res.status === 401) {
+        setUser(null);
+        localStorage.removeItem('feeUser');
+        alert('Your session has expired. Please log in again.');
+        return;
+      }
       const json = await res.json();
       if (json.status === 'success') {
         const returnedReg = canonicalReg(json.report?.student?.reg_no || '');
