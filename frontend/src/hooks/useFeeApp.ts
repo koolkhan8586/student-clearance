@@ -171,7 +171,8 @@ export function useFeeApp() {
           limit: ITEMS_PER_PAGE,
           search,
           sortKey: sortKey || 'id',
-          sortDir: sortDir || 'desc',
+          // No column picked yet: newest records first.
+          sortDir: sortKey ? sortDir || 'desc' : 'desc',
           dateFrom,
           dateTo,
         });
