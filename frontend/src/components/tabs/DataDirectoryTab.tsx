@@ -535,10 +535,10 @@ export function DataDirectoryTab({ app }: DataDirectoryTabProps) {
                       <td className="border border-black p-1">{String(printVoucherItem.challan_no ?? '')}</td>
                     </tr>
                     <tr>
-                      <td className="border border-black p-1">
+                      <td className="border border-black p-1 whitespace-nowrap">
                         <span className="font-bold">Due Date</span> {String(printVoucherItem.due_date || '-')}
                       </td>
-                      <td className="border border-black p-1">
+                      <td className="border border-black p-1 whitespace-nowrap">
                         <span className="font-bold">Date</span> {String(printVoucherItem.date ?? '')}
                       </td>
                     </tr>
